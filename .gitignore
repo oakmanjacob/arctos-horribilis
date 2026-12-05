@@ -5,6 +5,4 @@ __pycache__/
 out
 *.egg_info
 .venv
-/data/ranges/
-/data/horribilis*
-/data/cleaned_ranges_data.csv
+/data/
