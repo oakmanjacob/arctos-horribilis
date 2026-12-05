@@ -1,0 +1,26 @@
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+
+WORKDIR /workspace
+
+# Copy dependency manifests first for Docker layer caching
+COPY pyproject.toml* uv.lock* requirements.txt* ./
+
+# Install dependencies using uv.lock when available, otherwise requirements.txt
+RUN if [ -f uv.lock ] && [ -f pyproject.toml ]; then \
+        uv sync --locked --no-install-project; \
+    elif [ -f requirements.txt ]; then \
+        uv pip install --system -r requirements.txt; \
+    fi
+
+# Copy the rest of the workspace (filtered by .dockerignore)
+COPY . .
+
+# If pyproject.toml defines a build-system, install the project itself
+RUN if [ -f uv.lock ] && [ -f pyproject.toml ]; then \
+        uv sync --locked; \
+    fi
+
+# Strip any Windows CRLF endings from the entrypoint script
+RUN sed -i 's/\r$//' scripts/ci_entrypoint.sh && chmod +x scripts/ci_entrypoint.sh
+
+CMD ["scripts/ci_entrypoint.sh"]
