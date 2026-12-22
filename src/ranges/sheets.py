@@ -94,12 +94,12 @@ EXPECTED_COLUMNS = [
     },
     {
         "column_name": "tragus_length",
-        "valid_names": ["tragus", "TRAGUS"],
+        "valid_names": ["tragus", "TRAGUS", "tragus length", "TRAGUS_LENGTH"],
         "optional": True,
     },
     {
         "column_name": "forearm_length",
-        "valid_names": ["forearm", "FOREARM"],
+        "valid_names": ["forearm", "FOREARM", "forearm length", "FOREARM_LENGTH"],
         "optional": True,
     },
     {
@@ -203,6 +203,8 @@ def is_recorded(raw_value):
             "not recoded",
             "no data",
             "null.",
+            "select",
+            "na",
         ]:
             return False
 
