@@ -27,7 +27,7 @@ def try_parse_date_or_none(raw_value: str | None) -> datetime.date | None:
 
     try:
         return parser.parse(raw_value).date()
-    except:
+    except (ValueError, OverflowError, TypeError):
         return None
 
 
@@ -216,7 +216,7 @@ def transform_horribilis(
             if record["year"] and record["month"]:
                 try:
                     month = int(record["month"])
-                except:
+                except ValueError:
                     month = parser.parse(record["month"]).month
                 ranges_date = datetime.date(
                     year=int(record["year"]),

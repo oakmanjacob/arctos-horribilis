@@ -1,8 +1,7 @@
 import unittest
-
 from decimal import Decimal
 
-from src.ranges.specimen import Specimen, ReviewNeededException
+from src.ranges.specimen import ReviewNeededException, Specimen
 from src.ranges.units import DistanceUnit, WeightUnit
 
 
@@ -305,7 +304,7 @@ class TestSpecimenParser(unittest.TestCase):
         }
 
         with self.assertRaises(ReviewNeededException):
-            specimen = Specimen.from_raw_record(raw_record)
+            Specimen.from_raw_record(raw_record)
 
 
 if __name__ == "__main__":

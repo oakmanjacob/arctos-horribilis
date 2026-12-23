@@ -105,4 +105,5 @@ def main():
     #     csv_dataframe.to_csv(f"./output/{accession}_{arctos_field}.csv", index=False)
 
 
-main()
+if __name__ == "__main__":
+    main()
