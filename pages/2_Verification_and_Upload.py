@@ -1,6 +1,3 @@
-import csv
-import io
-
 import pint
 import plotly.express as px
 
@@ -9,7 +6,7 @@ ureg = pint.UnitRegistry()
 import pandas as pd
 import streamlit as st
 
-from src.ranges import verification
+from src.ranges import export, verification
 
 st.set_page_config(page_title="Verification and Upload", layout="wide")
 st.title("Prepare Ranges Sheets for Upload to Arctos")
@@ -211,38 +208,81 @@ if not skips and not failures:
     )
 
 
-def rows_to_csv(data: list[list[str]]) -> str:
-    out = io.StringIO()
-    writer = csv.DictWriter(out, fieldnames=data[0].keys(), quoting=csv.QUOTE_MINIMAL)
-    writer.writeheader()
-    writer.writerows(data)
-    return out.getvalue()
+def _render_download_section(
+    heading: str,
+    download_label: str,
+    rows: list[dict],
+    base_name: str,
+) -> None:
+    upload_files = export.build_upload_files(
+        rows,
+        base_name=base_name,
+        chunk_size=export.DEFAULT_UPLOAD_CHUNK_SIZE,
+    )
+    if not upload_files:
+        return
+
+    st.write(f"### {heading}")
+    if len(upload_files) == 1:
+        upload_file = upload_files[0]
+        st.download_button(
+            label=download_label,
+            data=upload_file.content,
+            file_name=upload_file.file_name,
+            mime="text/csv",
+            key=f"download_{upload_file.file_name}",
+            on_click="ignore",
+            icon=":material/download:",
+        )
+    else:
+        st.info(
+            f"{len(rows):,} rows split into {len(upload_files)} files of up to "
+            f"{export.DEFAULT_UPLOAD_CHUNK_SIZE:,} rows each to avoid Arctos "
+            "bulkloader timeouts."
+        )
+        st.download_button(
+            label=f"{download_label} (All {len(upload_files)} Parts as ZIP)",
+            data=export.build_zip_archive(upload_files),
+            file_name=f"{base_name}_chunks.zip",
+            mime="application/zip",
+            key=f"download_{base_name}_chunks_zip",
+            on_click="ignore",
+            icon=":material/folder_zip:",
+        )
+        for idx, upload_file in enumerate(upload_files, start=1):
+            st.download_button(
+                label=(
+                    f"{download_label} — Part {idx} of {len(upload_files)} "
+                    f"({upload_file.row_count:,} rows)"
+                ),
+                data=upload_file.content,
+                file_name=upload_file.file_name,
+                mime="text/csv",
+                key=f"download_{upload_file.file_name}",
+                on_click="ignore",
+                icon=":material/download:",
+            )
+    st.dataframe(pd.DataFrame(rows))
 
 
 st.write("## The Following Sheets are Formatted for Arctos Upload")
 sheet_name = upload_sheet.name.split(".")[0].replace(" ", "_").lower()
 
 if attributes:
-    st.write("### Attributes with Units")
-    st.download_button(
-        label="Download Attributes with Units",
-        data=rows_to_csv(attributes),
-        file_name=f"{sheet_name}_unit_attributes.csv",
-        mime="text/csv",
-        icon=":material/download:",
+    _render_download_section(
+        heading="Attributes with Units",
+        download_label="Download Attributes with Units",
+        rows=attributes,
+        base_name=f"{sheet_name}_unit_attributes",
     )
-    st.dataframe(pd.DataFrame(attributes))
 
 if unitless_attributes:
-    st.write("### Attributes without Units")
-    st.download_button(
-        label="Download Attributes without Units",
-        data=rows_to_csv(unitless_attributes),
-        file_name=f"{sheet_name}_unitless_attributes.csv",
-        mime="text/csv",
-        icon=":material/download:",
+    _render_download_section(
+        heading="Attributes without Units",
+        download_label="Download Attributes without Units",
+        rows=unitless_attributes,
+        base_name=f"{sheet_name}_unitless_attributes",
     )
-    st.dataframe(pd.DataFrame(unitless_attributes))
 
 if not attributes and not unitless_attributes:
     st.warning("No attributes generated!")
