@@ -1,8 +1,8 @@
-from __future__ import annotations
-
 import dataclasses
 import datetime
 import enum
+from decimal import Decimal
+from typing import Self
 
 
 class LifeStage(enum.StrEnum):
@@ -13,7 +13,7 @@ class LifeStage(enum.StrEnum):
     VIEW_DOCUMENTATION = "* View Documentation"
 
     @classmethod
-    def from_string(cls, life_stage: str) -> LifeStage:
+    def from_string(cls, life_stage: str) -> Self:
         life_stage = life_stage.strip(". ").lower()
 
         if life_stage in ["adult", "ad", "young adult"]:
@@ -52,8 +52,8 @@ class MetricSpecimen:
     # Mass measurements are stored in g
 
     guid: str
-    scientific_name: str
-    collectors: str
+    scientific_name: str | None
+    collectors: str | None
     collected_date: datetime.date | None
 
     country: str | None
@@ -65,24 +65,24 @@ class MetricSpecimen:
     coordinate_uncertainty: float | None
 
     sex: Sex | None
-    total_length: float | None
-    tail_length: float | None
-    hind_foot_with_claw: float | None
-    ear_from_notch: float | None
-    ear_from_crown: float | None
-    tragus_length: float | None
-    forearm_length: float | None
-    weight: float | None
+    total_length: Decimal | float | None
+    tail_length: Decimal | float | None
+    hind_foot_with_claw: Decimal | float | None
+    ear_from_notch: Decimal | float | None
+    ear_from_crown: Decimal | float | None
+    tragus_length: Decimal | float | None
+    forearm_length: Decimal | float | None
+    weight: Decimal | float | None
     unformatted_measurements: str | None
 
     life_stage: LifeStage | None
-    testes_length: float | None
-    testes_width: float | None
+    testes_length: Decimal | float | None
+    testes_width: Decimal | float | None
     embryo_count: int | None
     embryo_count_left: int | None
     embryo_count_right: int | None
-    crown_rump_length: float | None
-    scars: str
+    crown_rump_length: Decimal | float | None
+    scars: str | None
     reproductive_data: str | None
 
     source: DataSource
@@ -93,8 +93,8 @@ class MetricSpecimen:
 @dataclasses.dataclass
 class PartialSpecimen:
     guid: str
-    scientific_name: str
-    collectors: str
+    scientific_name: str | None
+    collectors: str | None
     collected_date: datetime.date | None
 
     country: str | None
