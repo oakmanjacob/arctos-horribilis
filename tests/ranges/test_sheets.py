@@ -14,6 +14,8 @@ class TestSheets(unittest.TestCase):
         self.assertFalse(sheets.is_recorded("NOT Recoded"))
         self.assertFalse(sheets.is_recorded("no recorded"))
         self.assertFalse(sheets.is_recorded(""))
+        self.assertFalse(sheets.is_recorded("select"))
+        self.assertFalse(sheets.is_recorded("NA"))
 
         self.assertTrue(sheets.is_recorded("64"))
         self.assertTrue(sheets.is_recorded("123+"))

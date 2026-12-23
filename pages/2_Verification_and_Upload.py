@@ -9,8 +9,7 @@ ureg = pint.UnitRegistry()
 import pandas as pd
 import streamlit as st
 
-from src.ranges import sheets
-from src.ranges.specimen import Specimen
+from src.ranges import verification
 
 st.set_page_config(page_title="Verification and Upload", layout="wide")
 st.title("Prepare Ranges Sheets for Upload to Arctos")
@@ -25,14 +24,8 @@ accession_data = pd.read_csv(upload_sheet, dtype=str)
 accession_data = accession_data.fillna("")
 accession_data = accession_data.to_dict(orient="records")
 
-warnings = []
-
-if len(accession_data) == 0:
-    warnings.append("The uploaded sheet is empty")
-
-missing_columns = sheets.verify_columns_exist(accession_data[0].keys())
-if len(missing_columns) > 0:
-    warnings.append(f"Missing columns in Uploaded File: {missing_columns}")
+parsed = verification.parse_upload_sheet(accession_data)
+warnings = parsed.warnings
 
 if warnings:
     st.write("## Warnings")
@@ -46,16 +39,8 @@ if warnings:
         st.stop()
 
 
-review_needed = []
-specimens = []
-for raw_record in accession_data:
-    try:
-        specimen = Specimen.from_raw_record(raw_record)
-
-        if specimen.initials:
-            specimens.append(specimen)
-    except Exception as ex:
-        review_needed.append([raw_record["guid"], str(ex)])
+review_needed = parsed.review_needed
+specimens = parsed.specimens
 
 if review_needed:
     st.write(
@@ -71,6 +56,10 @@ if review_needed:
     if not ignore_review:
         st.stop()
 
+
+if not specimens:
+    st.warning("No signed-off specimens found to upload.")
+    st.stop()
 
 st.write("## Outlier Analysis")
 
@@ -179,83 +168,25 @@ arctos_sheet = st.file_uploader("Recent attributes download from Arctos", type=[
 if arctos_sheet is None:
     st.stop()
 
-arctos_data = pd.read_csv(arctos_sheet, dtype=str)
-arctos_data = arctos_data.fillna("")
-arctos_data = arctos_data.to_dict(orient="records")
-
-if (
-    "GUID" not in arctos_data[0]
-    or "ATTRIBUTE_TYPE" not in arctos_data[0]
-    or "ATTRIBUTE_VALUE" not in arctos_data[0]
-):
+arctos_df = pd.read_csv(arctos_sheet, dtype=str).fillna("")
+missing_arctos_columns = verification.find_missing_arctos_columns(arctos_df.columns)
+if missing_arctos_columns:
     st.error(
-        "Uploaded sheet doesn't contain all expected fields. Missing one of GUID, ATTRIBUTE_TYPE, ATTRIBUTE_VALUE"
+        "Uploaded sheet doesn't contain all expected fields. "
+        f"Missing: {', '.join(missing_arctos_columns)}"
     )
     st.stop()
 
-arctos_data_lookup = {
-    (record["GUID"], record["ATTRIBUTE_TYPE"]): record["ATTRIBUTE_VALUE"]
-    for record in arctos_data
-}
+arctos_data = arctos_df.to_dict(orient="records")
 
-attributes = []
-unitless_attributes = []
-failures = []
-skips = 0
+comparison = verification.compare_with_arctos(specimens, arctos_data)
+attributes = comparison.attributes
+unitless_attributes = comparison.unitless_attributes
+failures = comparison.failures
+skips = comparison.skips
 
-
-for specimen in specimens:
-    try:
-        if specimen.collectors is None:
-            specimen.collectors = "Museum of Vertebrate Zoology"
-
-        specimen_attributes, specimen_unitless_attributes = specimen.export_attributes()
-
-        for attribute in specimen_attributes:
-            if (attribute["guid"], attribute["attribute_type"]) in arctos_data_lookup:
-                if float(
-                    arctos_data_lookup[(attribute["guid"], attribute["attribute_type"])]
-                ) != float(attribute["attribute_value"]):
-                    failures.append(
-                        {
-                            "guid": attribute["guid"],
-                            "type": attribute["attribute_type"],
-                            "arctos_value": arctos_data_lookup[
-                                (attribute["guid"], attribute["attribute_type"])
-                            ],
-                            "sheet_value": attribute["attribute_value"],
-                        }
-                    )
-                else:
-                    # If the duplicate is exactly the same then we can skip it in the upload.
-                    skips += 1
-            else:
-                attributes.append(attribute)
-
-        for attribute in specimen_unitless_attributes:
-            if (attribute["guid"], attribute["attribute_type"]) in arctos_data_lookup:
-                if (
-                    arctos_data_lookup[(attribute["guid"], attribute["attribute_type"])]
-                    != attribute["attribute_value"]
-                ):
-                    failures.append(
-                        {
-                            "guid": attribute["guid"],
-                            "type": attribute["attribute_type"],
-                            "arctos_value": arctos_data_lookup[
-                                (attribute["guid"], attribute["attribute_type"])
-                            ],
-                            "sheet_value": attribute["attribute_value"],
-                        }
-                    )
-                else:
-                    # If the duplicate is exactly the same then we can skip it in the upload.
-                    skips += 1
-            else:
-                unitless_attributes.append(attribute)
-
-    except Exception as ex:
-        st.write(ex, specimen.to_dict())
+for ex, specimen_dict in comparison.errors:
+    st.write(ex, specimen_dict)
 
 st.write("## Comparison with existing Arctos Records")
 if skips:
