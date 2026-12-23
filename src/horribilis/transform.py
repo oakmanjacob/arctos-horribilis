@@ -12,7 +12,7 @@ UNIT_REGISTRY = pint.UnitRegistry(non_int_type=Decimal)
 GUID_PATTERN = re.compile(r"(?=.{3,20}:[^:]+$)([A-Za-z]+:[A-Za-z]+):([^:]+)")
 
 
-def parse_guid(raw_value: str) -> str:
+def parse_guid(raw_value: str) -> tuple[str, str]:
     matched = GUID_PATTERN.fullmatch(raw_value)
 
     if not matched:
@@ -32,11 +32,13 @@ def try_parse_date_or_none(raw_value: str | None) -> datetime.date | None:
 
 
 RESOURCE_CHECKED_PATTERN = re.compile(
-    r"(?P<initials>[A-Z]{2,3}) (?P<date>[^,]*?[0-9]{4})"
+    r"(?P<initials>[A-Z]{2,3}) (?P<date>(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[^,]*?[0-9]{4}))"
 )
 
 
-def parse_resource_checked_or_none(raw_value: str | None) -> tuple[str, datetime.date]:
+def parse_resource_checked_or_none(
+    raw_value: str | None,
+) -> tuple[str | None, datetime.date | None]:
     if not raw_value:
         return None, None
 
@@ -140,24 +142,29 @@ def parse_lifestage_or_none(raw_value: str | None) -> models.LifeStage | None:
     return models.LifeStage.from_string(raw_value)
 
 
-def parse_int_or_none(raw_value: str) -> int | None:
+def parse_int_or_none(raw_value: str | None) -> int | None:
     if not raw_value:
         return None
+    cleaned = raw_value.strip()
+    return int(cleaned) if cleaned else None
 
-    return int(raw_value.strip())
 
-
-def parse_sex_or_none(raw_value: str) -> models.Sex | None:
+def parse_float_or_none(raw_value: str | None) -> float | None:
     if not raw_value:
         return None
+    cleaned = raw_value.strip()
+    return float(cleaned) if cleaned else None
 
-    if raw_value[-1] == "?":
+
+def parse_sex_or_none(raw_value: str | None) -> models.Sex | None:
+    if not raw_value:
+        return None
+    cleaned = raw_value.strip().lower()
+    if not cleaned:
+        return None
+    if cleaned.endswith("?") or cleaned == "hermaphrodite":
         return models.Sex.UNKNOWN
-
-    if raw_value == "hermaphrodite":
-        return models.Sex.UNKNOWN
-
-    return models.Sex(raw_value.strip().lower())
+    return models.Sex(cleaned)
 
 
 NULL_SENTINELS = frozenset(
@@ -189,7 +196,7 @@ def clean_raw_value(raw_value: str | None) -> str | None:
 
 def transform_horribilis(
     ranges_sheet: Iterable[dict[str, str | None]],
-) -> tuple[list[models.MetricSpecimen], list[dict[str, str | None]]]:
+) -> tuple[list[models.MetricSpecimen], list[tuple[dict[str, str | None], Exception]]]:
 
     records = []
     invalid_records = []
@@ -259,9 +266,9 @@ def transform_horribilis(
                     state_prov=record["state_prov"],
                     county=record["county"],
                     spec_locality=record["locality"],
-                    dec_lat=record["latitude"],
-                    dec_long=record["longitude"],
-                    coordinate_uncertainty=record["uncertainty"],
+                    dec_lat=parse_float_or_none(record["latitude"]),
+                    dec_long=parse_float_or_none(record["longitude"]),
+                    coordinate_uncertainty=parse_float_or_none(record["uncertainty"]),
                     sex=parse_sex_or_none(record["sex"]),
                     total_length=parse_measurement_or_none(
                         record["total_length"],
@@ -346,10 +353,12 @@ def transform_horribilis(
 def transform_arctos_data(
     arctos_sheet: Iterable[dict[str, str | None]],
 ) -> list[models.PartialSpecimen]:
-
     results = []
     for raw_record in arctos_sheet:
-        record = {key: value.strip() or None for key, value in raw_record.items()}
+        record = {
+            key: (value.strip() or None) if value is not None else None
+            for key, value in raw_record.items()
+        }
 
         results.append(
             models.PartialSpecimen(
@@ -361,12 +370,10 @@ def transform_arctos_data(
                 state_prov=record["state_prov"],
                 county=record["county"],
                 spec_locality=record["spec_locality"],
-                dec_lat=float(record["dec_lat"]) if record["dec_lat"] else None,
-                dec_long=float(record["dec_long"]) if record["dec_long"] else None,
-                coordinate_uncertainty=(
-                    int(record["coordinateuncertaintyinmeters"])
-                    if record["coordinateuncertaintyinmeters"]
-                    else None
+                dec_lat=parse_float_or_none(record["dec_lat"]),
+                dec_long=parse_float_or_none(record["dec_long"]),
+                coordinate_uncertainty=parse_float_or_none(
+                    record["coordinateuncertaintyinmeters"]
                 ),
                 sex=parse_sex_or_none(record["sex"]),
             )

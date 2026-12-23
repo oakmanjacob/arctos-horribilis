@@ -1,4 +1,5 @@
 import csv
+from pathlib import Path
 
 COLUMN_RENAME_MAP = {
     "catalognumberint": "mvz_num",
@@ -6,7 +7,6 @@ COLUMN_RENAME_MAP = {
     "mvz#": "mvz_num",
     "mvz": "mvz_num",
     "collectors": "collectors",
-    "COLLECTORS": "collectors",
     "date": "collected_date",
     "verbatim_date": "collected_date",
     "verbatim date": "collected_date",
@@ -51,7 +51,7 @@ COLUMN_RENAME_MAP = {
     "embs r": "embryo_count_right",
     "emb cr": "crown_rump_length",
     "unformatted measurements": "unformatted_measurements",
-    "Initials": "initials",
+    "initials": "initials",
     "tag checked? (or no tag available), initial here": "initials",
     "skin tag checked? (or no skin tag available)": "skin_checked",
     "catalog checked? (or no catalog available)": "catalog_checked",
@@ -103,6 +103,7 @@ EXPORT_COLUMNS = [
     "embryo_count",
     "embryo_count_left",
     "embryo_count_right",
+    "scars",
     "unformatted_measurements",
     "day",
     "month",
@@ -114,13 +115,16 @@ EXPORT_COLUMNS = [
 ]
 
 
-def extract_ranges_csv(file_path: str) -> list[dict[str, str | None]]:
+def _normalize_column_name(col: str) -> str:
+    lowered = col.strip().lower()
+    return COLUMN_RENAME_MAP.get(lowered, lowered)
+
+
+def extract_ranges_csv(file_path: str | Path) -> list[dict[str, str | None]]:
     with open(file_path, newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         raw_fieldnames = reader.fieldnames or []
-        renamed_fieldnames = [
-            COLUMN_RENAME_MAP.get(col.lower(), col.lower()) for col in raw_fieldnames
-        ]
+        renamed_fieldnames = [_normalize_column_name(col) for col in raw_fieldnames]
 
         missing_columns = []
 
@@ -149,9 +153,10 @@ def extract_ranges_csv(file_path: str) -> list[dict[str, str | None]]:
 
         rows = []
         for raw_row in reader:
-            row = {
-                COLUMN_RENAME_MAP.get(k.lower(), k.lower()): v
+            row: dict[str, str | None] = {
+                _normalize_column_name(k): v
                 for k, v in raw_row.items()
+                if k is not None
             }
             for column in export_only_columns:
                 row[column] = None
@@ -179,19 +184,19 @@ ARCTOS_REQUIRED_COLUMNS = frozenset(
 )
 
 
-def extract_arctos_csv(file_path: str) -> list[dict[str, str | None]]:
+def extract_arctos_csv(file_path: str | Path) -> list[dict[str, str | None]]:
     with open(file_path, newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
-        raw_fieldnames = reader.fieldnames or []
+        raw_fieldnames = [col.strip().lower() for col in (reader.fieldnames or [])]
 
-        missing_columns = []
-        missing_columns.extend(
+        missing_columns = [
             column for column in ARCTOS_REQUIRED_COLUMNS if column not in raw_fieldnames
-        )
+        ]
 
         if missing_columns:
-            raise ValueError(f"Missing required columns: {missing_columns}")
+            raise ValueError(f"Missing required columns: {sorted(missing_columns)}")
 
-        rows = [raw_row for raw_row in reader]
-
-        return rows
+        return [
+            {k.strip().lower(): v for k, v in raw_row.items() if k is not None}
+            for raw_row in reader
+        ]

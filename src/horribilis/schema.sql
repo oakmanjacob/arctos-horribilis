@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS specimens (
     guid TEXT PRIMARY KEY CHECK (guid GLOB '[A-Za-z]*:[A-Za-z]*:[^:]*'),
-    scientific_name TEXT KEY,
+    scientific_name TEXT,
     collectors TEXT,
     collected_date DATE,
 
