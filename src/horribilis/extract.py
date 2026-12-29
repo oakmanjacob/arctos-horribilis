@@ -1,62 +1,7 @@
 import csv
 from pathlib import Path
 
-COLUMN_RENAME_MAP = {
-    "catalognumberint": "mvz_num",
-    "mvz #": "mvz_num",
-    "mvz#": "mvz_num",
-    "mvz": "mvz_num",
-    "collectors": "collectors",
-    "date": "collected_date",
-    "verbatim_date": "collected_date",
-    "verbatim date": "collected_date",
-    "collected date": "collected_date",
-    "sci name": "scientific_name",
-    "scientific name": "scientific_name",
-    "subspecies": "scientific_name",
-    "spec_locality": "locality",
-    "specific locality": "locality",
-    "total": "total_length",
-    "total length": "total_length",
-    "tail": "tail_length",
-    "tail length": "tail_length",
-    "hf": "hind_foot_with_claw",
-    "hind foot with claw": "hind_foot_with_claw",
-    "ear": "ear_from_notch",
-    "notch": "ear_from_notch",
-    "ear from notch": "ear_from_notch",
-    "crown": "ear_from_crown",
-    "ear from crown": "ear_from_crown",
-    "tragus": "tragus_length",
-    "tragus length": "tragus_length",
-    "forearm": "forearm_length",
-    "forearm length": "forearm_length",
-    "unit": "distance_unit",
-    "distance_units": "distance_unit",
-    "length_units": "distance_unit",
-    "wt": "weight",
-    "units": "weight_unit",
-    "weight_units": "weight_unit",
-    "life stage": "life_stage",
-    "repro comments": "reproductive_data",
-    "reproductive data": "reproductive_data",
-    "testes l": "testes_length",
-    "testis l": "testes_length",
-    "testes w": "testes_width",
-    "testes r": "testes_width",
-    "testis w": "testes_width",
-    "testis r": "testes_width",
-    "emb count": "embryo_count",
-    "embs l": "embryo_count_left",
-    "embs r": "embryo_count_right",
-    "emb cr": "crown_rump_length",
-    "unformatted measurements": "unformatted_measurements",
-    "initials": "initials",
-    "tag checked? (or no tag available), initial here": "initials",
-    "skin tag checked? (or no skin tag available)": "skin_checked",
-    "catalog checked? (or no catalog available)": "catalog_checked",
-    "review needed": "review_needed",
-}
+from arctos_horribilis.parsing import COLUMN_RENAME_MAP, normalize_column_name
 
 REQUIRED_COLUMNS = [
     "scientific_name",
@@ -115,16 +60,11 @@ EXPORT_COLUMNS = [
 ]
 
 
-def _normalize_column_name(col: str) -> str:
-    lowered = col.strip().lower()
-    return COLUMN_RENAME_MAP.get(lowered, lowered)
-
-
 def extract_ranges_csv(file_path: str | Path) -> list[dict[str, str | None]]:
     with open(file_path, newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         raw_fieldnames = reader.fieldnames or []
-        renamed_fieldnames = [_normalize_column_name(col) for col in raw_fieldnames]
+        renamed_fieldnames = [normalize_column_name(col) for col in raw_fieldnames]
 
         missing_columns = []
 
@@ -154,7 +94,7 @@ def extract_ranges_csv(file_path: str | Path) -> list[dict[str, str | None]]:
         rows = []
         for raw_row in reader:
             row: dict[str, str | None] = {
-                _normalize_column_name(k): v
+                normalize_column_name(k): v
                 for k, v in raw_row.items()
                 if k is not None
             }
@@ -200,3 +140,13 @@ def extract_arctos_csv(file_path: str | Path) -> list[dict[str, str | None]]:
             {k.strip().lower(): v for k, v in raw_row.items() if k is not None}
             for raw_row in reader
         ]
+
+
+__all__ = [
+    "ARCTOS_REQUIRED_COLUMNS",
+    "COLUMN_RENAME_MAP",
+    "EXPORT_COLUMNS",
+    "REQUIRED_COLUMNS",
+    "extract_arctos_csv",
+    "extract_ranges_csv",
+]

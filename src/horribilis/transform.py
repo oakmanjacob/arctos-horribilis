@@ -1,203 +1,34 @@
 import datetime
-import re
 from collections.abc import Iterable
-from decimal import Decimal
 
 import pint
 from dateutil import parser
 
-from src.horribilis import models
-
-UNIT_REGISTRY = pint.UnitRegistry(non_int_type=Decimal)
-GUID_PATTERN = re.compile(r"(?=.{3,20}:[^:]+$)([A-Za-z]+:[A-Za-z]+):([^:]+)")
-
-
-def parse_guid(raw_value: str) -> tuple[str, str]:
-    matched = GUID_PATTERN.fullmatch(raw_value)
-
-    if not matched:
-        raise ValueError("Guid does not match valid Arctos format", raw_value)
-
-    return matched.group(1), matched.group(2)
-
-
-def try_parse_date_or_none(raw_value: str | None) -> datetime.date | None:
-    if not raw_value:
-        return None
-
-    try:
-        return parser.parse(raw_value).date()
-    except (ValueError, OverflowError, TypeError):
-        return None
-
-
-RESOURCE_CHECKED_PATTERN = re.compile(
-    r"(?P<initials>[A-Z]{2,3}) (?P<date>(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[^,]*?[0-9]{4}))"
+from arctos_horribilis.domain import models
+from arctos_horribilis.parsing import (
+    GUID_PATTERN,
+    NULL_SENTINELS,
+    NUMERICAL_ATTRIBUTE_PATTERN,
+    POUNDS_OUNCE_PATTERN,
+    RESOURCE_CHECKED_PATTERN,
+    UNIT_REGISTRY,
+    clean_raw_value,
+    parse_float_or_none,
+    parse_guid,
+    parse_int_or_none,
+    parse_lifestage_or_none,
+    parse_measurement,
+    parse_measurement_or_none,
+    parse_resource_checked_or_none,
+    parse_sex_or_none,
+    parse_weight_or_none,
+    try_parse_date_or_none,
 )
-
-
-def parse_resource_checked_or_none(
-    raw_value: str | None,
-) -> tuple[str | None, datetime.date | None]:
-    if not raw_value:
-        return None, None
-
-    matched_iter = RESOURCE_CHECKED_PATTERN.finditer(raw_value)
-
-    result = (None, None)
-    for matched in matched_iter:
-        date = parser.parse(matched.group("date")).date()
-
-        if not result[1] or result[1] < date:
-            result = (matched.group("initials"), date)
-
-    return result
-
-
-NUMERICAL_ATTRIBUTE_PATTERN = re.compile(
-    r"(?:(?:(?:(?P<whole>[1-9][0-9]*) )?(?P<numerator>[1-9][0-9]*)/(?P<denominator>[1-9][0-9]*))|(?P<decimal>[0-9]+(?:\.[0-9]+)?))(?P<suffix>[^0-9\+\-\?]*)"
-)
-
-
-def parse_measurement(
-    raw_value: str,
-    default_unit: pint.Unit,
-    unit_registry: pint.UnitRegistry = UNIT_REGISTRY,
-) -> pint.Quantity:
-    matched = NUMERICAL_ATTRIBUTE_PATTERN.fullmatch(raw_value)
-
-    if not matched:
-        raise ValueError("Could not parse magnitude from raw_value", raw_value)
-
-    if matched.group("decimal"):
-        magnitude = Decimal(matched.group("decimal"))
-    else:
-        magnitude = Decimal(matched.group("whole") or 0) + (
-            Decimal(matched.group("numerator")) / Decimal(matched.group("denominator"))
-        )
-
-    try:
-        unit = (
-            unit_registry.Unit(matched.group("suffix"))
-            if matched.group("suffix")
-            else default_unit
-        )
-    except AssertionError as e:
-        print(raw_value, matched.group("suffix"))
-        raise ValueError("Failed to parse unit sufix") from e
-    return unit_registry.Quantity(magnitude, unit)
-
-
-def parse_measurement_or_none(
-    raw_value: str | None,
-    default_unit: pint.Unit,
-    to_unit: pint.Unit,
-    unit_registry: pint.UnitRegistry = UNIT_REGISTRY,
-) -> Decimal | None:
-    if not raw_value:
-        return None
-
-    return (
-        parse_measurement(raw_value, default_unit, unit_registry).to(to_unit).magnitude
-    )
-
-
-# 5 lbs 10 oz
-POUNDS_OUNCE_PATTERN = re.compile(r"(?P<pounds>[0-9]+) ?lbs? (?P<ounces>[0-9]+) ?oz")
-
-
-def parse_weight_or_none(
-    raw_value: str | None,
-    default_unit: pint.Unit,
-    to_unit: pint.Unit,
-    unit_registry: pint.UnitRegistry = UNIT_REGISTRY,
-) -> Decimal | None:
-    if not raw_value:
-        return None
-
-    matched = POUNDS_OUNCE_PATTERN.fullmatch(raw_value)
-    if matched:
-        return (
-            (
-                unit_registry.Quantity(
-                    int(matched.group("pounds")), unit_registry.pounds
-                )
-                + unit_registry.Quantity(
-                    int(matched.group("ounces")), unit_registry.ounces
-                )
-            )
-            .to(to_unit)
-            .magnitude
-        )
-
-    return (
-        parse_measurement(raw_value, default_unit, unit_registry).to(to_unit).magnitude
-    )
-
-
-def parse_lifestage_or_none(raw_value: str | None) -> models.LifeStage | None:
-    if not raw_value:
-        return None
-
-    return models.LifeStage.from_string(raw_value)
-
-
-def parse_int_or_none(raw_value: str | None) -> int | None:
-    if not raw_value:
-        return None
-    cleaned = raw_value.strip()
-    return int(cleaned) if cleaned else None
-
-
-def parse_float_or_none(raw_value: str | None) -> float | None:
-    if not raw_value:
-        return None
-    cleaned = raw_value.strip()
-    return float(cleaned) if cleaned else None
-
-
-def parse_sex_or_none(raw_value: str | None) -> models.Sex | None:
-    if not raw_value:
-        return None
-    cleaned = raw_value.strip().lower()
-    if not cleaned:
-        return None
-    if cleaned.endswith("?") or cleaned == "hermaphrodite":
-        return models.Sex.UNKNOWN
-    return models.Sex(cleaned)
-
-
-NULL_SENTINELS = frozenset(
-    {
-        "",
-        "not recorded",
-        "?",
-        "no recorded",
-        "already in arctos",
-        "no measurements",
-        "not recoded",
-        "no data",
-        "null.",
-        "select",
-        "na",
-    }
-)
-
-
-def clean_raw_value(raw_value: str | None) -> str | None:
-    if raw_value is None:
-        return None
-
-    value = raw_value.strip()
-    if value.lower() in NULL_SENTINELS:
-        return None
-    return value
 
 
 def transform_horribilis(
     ranges_sheet: Iterable[dict[str, str | None]],
 ) -> tuple[list[models.MetricSpecimen], list[tuple[dict[str, str | None], Exception]]]:
-
     records = []
     invalid_records = []
     for record in ranges_sheet:
@@ -379,3 +210,26 @@ def transform_arctos_data(
             )
         )
     return results
+
+
+__all__ = [
+    "GUID_PATTERN",
+    "NULL_SENTINELS",
+    "NUMERICAL_ATTRIBUTE_PATTERN",
+    "POUNDS_OUNCE_PATTERN",
+    "RESOURCE_CHECKED_PATTERN",
+    "UNIT_REGISTRY",
+    "clean_raw_value",
+    "parse_float_or_none",
+    "parse_guid",
+    "parse_int_or_none",
+    "parse_lifestage_or_none",
+    "parse_measurement",
+    "parse_measurement_or_none",
+    "parse_resource_checked_or_none",
+    "parse_sex_or_none",
+    "parse_weight_or_none",
+    "transform_arctos_data",
+    "transform_horribilis",
+    "try_parse_date_or_none",
+]

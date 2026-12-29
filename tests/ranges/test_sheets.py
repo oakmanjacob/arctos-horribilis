@@ -1,6 +1,7 @@
 import unittest
 from decimal import Decimal
 
+from arctos_horribilis.domain import Measurement
 from src.ranges import sheets
 from src.ranges.units import DistanceUnit, WeightUnit
 
@@ -43,81 +44,60 @@ class TestSheets(unittest.TestCase):
             sheets.parse_guid("")
 
     def test_parse_numerical_attribute(self):
-        number, unit, text = sheets.parse_numerical_attribute(
-            "211mm", DistanceUnit.MILLIMETERS, DistanceUnit.MILLIMETERS
+        self.assertEqual(
+            sheets.parse_numerical_attribute(
+                "211mm", DistanceUnit.MILLIMETERS, DistanceUnit.MILLIMETERS
+            ),
+            Measurement(Decimal(211), DistanceUnit.MILLIMETERS, None),
         )
-        self.assertEqual(number, Decimal(211))
-        self.assertEqual(unit, DistanceUnit.MILLIMETERS)
-        self.assertIsNone(text)
-
-        number, unit, text = sheets.parse_numerical_attribute(
-            "211 mm", DistanceUnit.MILLIMETERS, DistanceUnit.MILLIMETERS
+        self.assertEqual(
+            sheets.parse_numerical_attribute(
+                "211 mm", DistanceUnit.MILLIMETERS, DistanceUnit.MILLIMETERS
+            ),
+            Measurement(Decimal(211), DistanceUnit.MILLIMETERS, None),
         )
-        self.assertEqual(number, Decimal(211))
-        self.assertEqual(unit, DistanceUnit.MILLIMETERS)
-        self.assertIsNone(text)
-
-        number, unit, text = sheets.parse_numerical_attribute(
-            " mm", DistanceUnit.INCHES, DistanceUnit.MILLIMETERS
+        self.assertEqual(
+            sheets.parse_numerical_attribute(
+                " mm", DistanceUnit.INCHES, DistanceUnit.MILLIMETERS
+            ),
+            Measurement(None, DistanceUnit.INCHES, " mm"),
         )
-        self.assertIsNone(number)
-        self.assertEqual(unit, DistanceUnit.INCHES)
-        self.assertEqual(text, " mm")
-
-        number, unit, text = sheets.parse_numerical_attribute(
-            "1 1/8 in", None, DistanceUnit.MILLIMETERS
+        self.assertEqual(
+            sheets.parse_numerical_attribute(
+                "1 1/8 in", None, DistanceUnit.MILLIMETERS
+            ),
+            Measurement(Decimal("1.12"), DistanceUnit.INCHES, "1 1/8"),
         )
-        self.assertEqual(number, Decimal("1.12"))
-        self.assertEqual(unit, DistanceUnit.INCHES)
-        self.assertEqual(text, "1 1/8")
-
-        number, unit, text = sheets.parse_numerical_attribute(
-            "42 3/8", None, DistanceUnit.MILLIMETERS
+        self.assertEqual(
+            sheets.parse_numerical_attribute("42 3/8", None, DistanceUnit.MILLIMETERS),
+            Measurement(Decimal("42.38"), DistanceUnit.MILLIMETERS, "42 3/8"),
         )
-        self.assertEqual(number, Decimal("42.38"))
-        self.assertEqual(unit, DistanceUnit.MILLIMETERS)
-        self.assertEqual(text, "42 3/8")
-
-        number, unit, text = sheets.parse_numerical_attribute(
-            "5/8", None, DistanceUnit.MILLIMETERS
+        self.assertEqual(
+            sheets.parse_numerical_attribute("5/8", None, DistanceUnit.MILLIMETERS),
+            Measurement(Decimal("0.62"), DistanceUnit.MILLIMETERS, "5/8"),
         )
-        self.assertEqual(number, Decimal("0.62"))
-        self.assertEqual(unit, DistanceUnit.MILLIMETERS)
-        self.assertEqual(text, "5/8")
-
-        number, unit, text = sheets.parse_numerical_attribute(
-            "65*", None, DistanceUnit.MILLIMETERS
+        self.assertEqual(
+            sheets.parse_numerical_attribute("65*", None, DistanceUnit.MILLIMETERS),
+            Measurement(None, DistanceUnit.MILLIMETERS, "65*"),
         )
-        self.assertIsNone(number)
-        self.assertEqual(unit, DistanceUnit.MILLIMETERS)
-        self.assertEqual(text, "65*")
-
-        number, unit, text = sheets.parse_numerical_attribute(
-            "65 oz", None, WeightUnit.GRAMS
+        self.assertEqual(
+            sheets.parse_numerical_attribute("65 oz", None, WeightUnit.GRAMS),
+            Measurement(Decimal(65), WeightUnit.OUNCES, None),
         )
-        self.assertEqual(number, Decimal(65))
-        self.assertEqual(unit, WeightUnit.OUNCES)
-        self.assertIsNone(text)
-
-        number, unit, text = sheets.parse_numerical_attribute(
-            None, None, DistanceUnit.MILLIMETERS
+        self.assertEqual(
+            sheets.parse_numerical_attribute(None, None, DistanceUnit.MILLIMETERS),
+            Measurement(None, None, None),
         )
-        self.assertIsNone(number)
-        self.assertIsNone(unit)
-        self.assertIsNone(text)
-
-        number, unit, text = sheets.parse_numerical_attribute(None, None, None)
-        self.assertIsNone(number)
-        self.assertIsNone(unit)
-        self.assertIsNone(text)
+        self.assertEqual(
+            sheets.parse_numerical_attribute(None, None, None),
+            Measurement(None, None, None),
+        )
 
         with self.assertRaises(TypeError):
-            number, unit, text = sheets.parse_numerical_attribute(
-                "123", None, "millimeteres"
-            )
+            sheets.parse_numerical_attribute("123", None, "millimeteres")
 
         with self.assertRaises(TypeError):
-            number, unit, text = sheets.parse_numerical_attribute("123", None, None)
+            sheets.parse_numerical_attribute("123", None, None)
 
 
 if __name__ == "__main__":
