@@ -467,8 +467,8 @@ class TestVerificationDuplicateIssues(unittest.TestCase):
         )
         parsed = verification.parse_upload_sheet([bat_row])
         self.assertEqual(len(parsed.specimens), 1)
-        self.assertEqual(parsed.specimens[0].tragus_length[0], Decimal(7))
-        self.assertEqual(parsed.specimens[0].forearm_length[0], Decimal(31))
+        self.assertEqual(parsed.specimens[0].tragus_length.value, Decimal(7))
+        self.assertEqual(parsed.specimens[0].forearm_length.value, Decimal(31))
 
         arctos_data = [
             {
