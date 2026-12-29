@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import unicodedata
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from types import MappingProxyType
@@ -14,6 +15,7 @@ MAPPING: Mapping[str, str] = MappingProxyType(
         "state_prov": "STATE_PROV",
         "county": "COUNTY",
         "spec_locality": "SPEC_LOCALITY",
+        "sex": "SEX_VALUE",
         "parts": "PARTS",
         "date": "ENDED_DATE",
         "total_length": "TOTALLENGTH_VALUE",
@@ -23,12 +25,25 @@ MAPPING: Mapping[str, str] = MappingProxyType(
         "ear_from_crown": "EARFROMCROWN_VALUE",
         "tragus_length": "TRAGUSLENGTH_VALUE",
         "forearm_length": "FOREARMLENGTH_VALUE",
-        "length_units": "TAILLENGTH_UNITS",
         "weight": "WEIGHT_VALUE",
         "weight_units": "WEIGHT_UNITS",
         "life_stage": "LIFESTAGE_VALUE",
         "reproductive_data": "REPRODUCTIVEDATA_VALUE",
+        "crown_rump_length": "CROWNRUMPLENGTH_VALUE",
         "unformatted_measurements": "UNFORMATTEDMEASUREMENTS_VALUE",
+    }
+)
+
+LENGTH_UNIT_COLUMNS: Mapping[str, str] = MappingProxyType(
+    {
+        "tail_length": "TAILLENGTH_UNITS",
+        "total_length": "TOTALLENGTH_UNITS",
+        "hind_foot_with_claw": "HINDFOOTWITHCLAW_UNITS",
+        "ear_from_notch": "EARFROMNOTCH_UNITS",
+        "ear_from_crown": "EARFROMCROWN_UNITS",
+        "crown_rump_length": "CROWNRUMPLENGTH_UNITS",
+        "tragus_length": "TRAGUSLENGTH_UNITS",
+        "forearm_length": "FOREARMLENGTH_UNITS",
     }
 )
 
@@ -42,6 +57,7 @@ BASE_FIELD_NAMES: tuple[str, ...] = (
     "county",
     "spec_locality",
     "date",
+    "sex",
     "parts",
     "total_length",
     "tail_length",
@@ -68,6 +84,24 @@ BASE_FIELD_NAMES: tuple[str, ...] = (
 )
 
 BAT_EXTRA_FIELDS: tuple[str, ...] = ("tragus_length", "forearm_length")
+
+# Non-free-text fields where a comma indicates multiple Arctos attribute values.
+MULTI_VALUE_FIELDS: frozenset[str] = frozenset(
+    {
+        "total_length",
+        "tail_length",
+        "hind_foot_with_claw",
+        "ear_from_notch",
+        "ear_from_crown",
+        "tragus_length",
+        "forearm_length",
+        "weight",
+        "weight_units",
+        "crown_rump_length",
+        "sex",
+        "life_stage",
+    }
+)
 
 SORT_FIELDS: tuple[str, ...] = (
     "scientific_name",
@@ -113,34 +147,31 @@ STATE_PROV_RANGES: frozenset[str] = frozenset(
         "Campeche",
         "Chiapas",
         "Chihuahua",
+        "Ciudad de Mexico",
         "Coahuila",
         "Colima",
+        "Distrito Federal",
         "Durango",
         "Guanajuato",
         "Guerrero",
         "Hidalgo",
         "Jalisco",
-        "México",
-        "México City",
         "Mexico City",
-        "Michoacán",
         "Michoacan",
         "Morelos",
         "Nayarit",
-        "Nuevo León",
         "Nuevo Leon",
         "Oaxaca",
         "Puebla",
-        "Querétaro",
         "Queretaro",
         "Quintana Roo",
+        "San Luis Potosi",
         "Sinaloa",
         "Sonora",
-        "San Luis Potosi",
+        "Tabasco",
         "Tamaulipas",
         "Tlaxcala",
         "Veracruz",
-        "Yucatán",
         "Yucatan",
         "Yukon",
         "Zacatecas",
@@ -149,10 +180,95 @@ STATE_PROV_RANGES: frozenset[str] = frozenset(
 
 
 @dataclasses.dataclass(frozen=True)
-class GeneratedSheet:
-    field_names: tuple[str, ...]
-    in_ranges_rows: list[dict[str, str]]
-    non_ranges_rows: list[dict[str, str]]
+class MultiValueIssue:
+    guid: str
+    field: str
+    value: str
+    reason: str
+
+
+def _normalize_header(column_name: str) -> str:
+    return column_name.strip().upper()
+
+
+def _normalize_row(row: Mapping[str, str | None]) -> dict[str, str]:
+    normalized: dict[str, str] = {}
+    for raw_key, raw_value in row.items():
+        if raw_key is None:
+            continue
+        key = _normalize_header(str(raw_key))
+        value = "" if raw_value is None else str(raw_value)
+        if key not in normalized or not normalized[key]:
+            normalized[key] = value
+    return normalized
+
+
+def _strip_accents(value: str) -> str:
+    return "".join(
+        ch
+        for ch in unicodedata.normalize("NFKD", value.strip())
+        if not unicodedata.combining(ch)
+    )
+
+
+def _collect_row_multi_value_issues(
+    normalized_row: Mapping[str, str],
+    field_names: tuple[str, ...],
+    length_unit_columns: Mapping[str, str],
+) -> list[MultiValueIssue]:
+    guid = normalized_row.get("GUID", "").strip()
+    issues: list[MultiValueIssue] = []
+    flagged_fields: set[str] = set()
+
+    for field in field_names:
+        if field not in MULTI_VALUE_FIELDS:
+            continue
+        raw_val = normalized_row.get(MAPPING[field], "")
+        if "," in raw_val:
+            flagged_fields.add(field)
+            issues.append(
+                MultiValueIssue(
+                    guid=guid,
+                    field=field,
+                    value=raw_val,
+                    reason=(
+                        "Multiple comma-separated units"
+                        if field == "weight_units"
+                        else "Multiple comma-separated values"
+                    ),
+                )
+            )
+
+    distinct_length_units: dict[str, str] = {}
+    for field, unit_col in length_unit_columns.items():
+        raw_unit = normalized_row.get(unit_col, "").strip()
+        if not raw_unit:
+            continue
+        if "," in raw_unit and field not in flagged_fields:
+            issues.append(
+                MultiValueIssue(
+                    guid=guid,
+                    field=unit_col.lower(),
+                    value=raw_unit,
+                    reason="Multiple comma-separated units",
+                )
+            )
+        for token in raw_unit.split(","):
+            cleaned = token.strip()
+            if cleaned:
+                distinct_length_units.setdefault(cleaned.lower(), cleaned)
+
+    if len(distinct_length_units) > 1:
+        issues.append(
+            MultiValueIssue(
+                guid=guid,
+                field="length_units",
+                value=", ".join(distinct_length_units.values()),
+                reason="Multiple differing length units",
+            )
+        )
+
+    return issues
 
 
 def get_field_names(is_bat: bool = False) -> tuple[str, ...]:
@@ -166,9 +282,30 @@ def get_field_names(is_bat: bool = False) -> tuple[str, ...]:
     )
 
 
-def find_missing_fields(columns: Iterable[str]) -> list[str]:
-    present = set(columns)
-    return [value for value in MAPPING.values() if value not in present]
+def has_guid_column(columns: Iterable[str]) -> bool:
+    return "GUID" in {_normalize_header(col) for col in columns}
+
+
+def find_missing_fields(
+    columns: Iterable[str],
+    *,
+    is_bat: bool = False,
+) -> list[str]:
+    present = {_normalize_header(col) for col in columns}
+    active_fields = set(get_field_names(is_bat=is_bat))
+    missing = [
+        source_col
+        for field, source_col in MAPPING.items()
+        if field in active_fields and source_col not in present
+    ]
+    length_unit_cols = {
+        unit_col
+        for field, unit_col in LENGTH_UNIT_COLUMNS.items()
+        if field in active_fields
+    }
+    if not (length_unit_cols & present):
+        missing.append("length units (*_UNITS)")
+    return missing
 
 
 def normalize_sheet_name(file_name: str) -> str:
@@ -176,49 +313,94 @@ def normalize_sheet_name(file_name: str) -> str:
 
 
 def is_in_ranges_area(country: str, state_prov: str) -> bool:
-    return country in RANGES_COUNTRIES and state_prov in STATE_PROV_RANGES
+    return (
+        _strip_accents(country) in RANGES_COUNTRIES
+        and _strip_accents(state_prov) in STATE_PROV_RANGES
+    )
+
+
+def filter_ranges_area(
+    rows: Iterable[Mapping[str, str | None]],
+) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    in_ranges_rows: list[dict[str, str]] = []
+    non_ranges_rows: list[dict[str, str]] = []
+
+    for raw_row in rows:
+        normalized_row = _normalize_row(raw_row)
+        if is_in_ranges_area(
+            normalized_row.get("COUNTRY", ""),
+            normalized_row.get("STATE_PROV", ""),
+        ):
+            in_ranges_rows.append(normalized_row)
+        else:
+            non_ranges_rows.append(normalized_row)
+
+    return in_ranges_rows, non_ranges_rows
+
+
+def filter_multi_value_rows(
+    rows: Iterable[Mapping[str, str | None]],
+    *,
+    is_bat: bool = False,
+) -> tuple[list[dict[str, str]], list[MultiValueIssue]]:
+    field_names = get_field_names(is_bat=is_bat)
+    length_unit_columns = {
+        field: unit_col
+        for field, unit_col in LENGTH_UNIT_COLUMNS.items()
+        if field in field_names
+    }
+    clean_rows: list[dict[str, str]] = []
+    issues: list[MultiValueIssue] = []
+
+    for raw_row in rows:
+        normalized_row = _normalize_row(raw_row)
+        row_issues = _collect_row_multi_value_issues(
+            normalized_row,
+            field_names,
+            length_unit_columns,
+        )
+        if row_issues:
+            issues.extend(row_issues)
+        else:
+            clean_rows.append(normalized_row)
+
+    return clean_rows, issues
 
 
 def generate_sheet(
     rows: Iterable[Mapping[str, str | None]],
     *,
     is_bat: bool = False,
-) -> GeneratedSheet:
+    sort: bool = True,
+) -> list[dict[str, str]]:
     field_names = get_field_names(is_bat=is_bat)
-    in_ranges_rows: list[dict[str, str]] = []
-    non_ranges_rows: list[dict[str, str]] = []
+    length_unit_cols = [
+        unit_col
+        for field, unit_col in LENGTH_UNIT_COLUMNS.items()
+        if field in field_names
+    ]
+    output_rows: list[dict[str, str]] = []
 
-    for row in rows:
+    for raw_row in rows:
+        normalized_row = _normalize_row(raw_row)
         output_row = {
-            field: (row.get(MAPPING[field]) or "" if field in MAPPING else "")
+            field: (normalized_row.get(MAPPING[field], "") if field in MAPPING else "")
             for field in field_names
         }
+        output_row["length_units"] = next(
+            (
+                val
+                for col in length_unit_cols
+                if (val := normalized_row.get(col, "").strip())
+            ),
+            "",
+        )
 
-        if not output_row["scientific_name"] and "SPECIES" in row:
-            output_row["scientific_name"] = row.get("SPECIES") or ""
+        if not output_row["scientific_name"].strip():
+            output_row["scientific_name"] = normalized_row.get("SPECIES", "")
 
-        if is_in_ranges_area(output_row["country"], output_row["state_prov"]):
-            in_ranges_rows.append(output_row)
-        else:
-            non_ranges_rows.append(output_row)
+        output_rows.append(output_row)
 
-    return GeneratedSheet(
-        field_names=field_names,
-        in_ranges_rows=in_ranges_rows,
-        non_ranges_rows=non_ranges_rows,
-    )
-
-
-def sort_rows(rows: Iterable[dict[str, str]]) -> list[dict[str, str]]:
-    return sorted(rows, key=lambda row: tuple(row[field] for field in SORT_FIELDS))
-
-
-def build_output_rows(
-    generated: GeneratedSheet,
-    *,
-    include_non_ranges: bool = False,
-) -> list[dict[str, str]]:
-    combined = list(generated.in_ranges_rows)
-    if include_non_ranges:
-        combined.extend(generated.non_ranges_rows)
-    return sort_rows(combined)
+    if sort:
+        output_rows.sort(key=lambda row: tuple(row[field] for field in SORT_FIELDS))
+    return output_rows
