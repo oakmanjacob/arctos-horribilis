@@ -3,7 +3,8 @@ import io
 import unittest
 import zipfile
 
-from src.ranges import export
+from arctos_horribilis.upload import export
+from src.ranges import export as legacy_export
 
 
 def _parse_csv_text(csv_text: str) -> list[dict[str, str]]:
@@ -25,6 +26,12 @@ class TestUploadExport(unittest.TestCase):
             for i in range(count)
         ]
 
+    def test_legacy_shim_reexports_upload_export(self):
+        self.assertIs(legacy_export.UploadFile, export.UploadFile)
+        self.assertIs(legacy_export.rows_to_csv, export.rows_to_csv)
+        self.assertIs(legacy_export.build_upload_files, export.build_upload_files)
+        self.assertIs(legacy_export.build_zip_archive, export.build_zip_archive)
+
     def test_chunk_rows_validates_chunk_size_and_handles_empty(self):
         self.assertEqual(export.chunk_rows([]), [])
         self.assertEqual(export.build_upload_files([], "dipo_unit_attributes"), [])
@@ -36,6 +43,18 @@ class TestUploadExport(unittest.TestCase):
                     export.chunk_rows(self._sample_rows(1), chunk_size=bad_size)
                 with self.assertRaises(ValueError):
                     export.build_upload_files([], "dipo", chunk_size=bad_size)
+
+    def test_rows_to_csv_supports_explicit_fieldnames(self):
+        self.assertEqual(export.rows_to_csv([], fieldnames=[]), "")
+
+        header_only = export.rows_to_csv([], fieldnames=["guid", "scientific_name"])
+        self.assertEqual(header_only.splitlines(), ["guid,scientific_name"])
+
+        ordered = export.rows_to_csv(
+            [{"b": "2", "a": "1"}],
+            fieldnames=["a", "b"],
+        )
+        self.assertEqual(ordered.splitlines(), ["a,b", "1,2"])
 
     def test_build_upload_files_single_file_up_to_chunk_limit(self):
         rows = self._sample_rows(export.DEFAULT_UPLOAD_CHUNK_SIZE)
