@@ -15,7 +15,7 @@ MAPPING: Mapping[str, str] = MappingProxyType(
         "state_prov": "STATE_PROV",
         "county": "COUNTY",
         "spec_locality": "SPEC_LOCALITY",
-        "sex": "SEX_VALUE",
+        "sex": "SEX",
         "parts": "PARTS",
         "date": "ENDED_DATE",
         "total_length": "TOTALLENGTH_VALUE",
@@ -31,6 +31,13 @@ MAPPING: Mapping[str, str] = MappingProxyType(
         "reproductive_data": "REPRODUCTIVEDATA_VALUE",
         "crown_rump_length": "CROWNRUMPLENGTH_VALUE",
         "unformatted_measurements": "UNFORMATTEDMEASUREMENTS_VALUE",
+    }
+)
+
+FIELD_FALLBACKS: Mapping[str, str] = MappingProxyType(
+    {
+        "scientific_name": "SPECIES",
+        "sex": "SEX_VALUE",
     }
 )
 
@@ -98,7 +105,6 @@ MULTI_VALUE_FIELDS: frozenset[str] = frozenset(
         "weight",
         "weight_units",
         "crown_rump_length",
-        "sex",
         "life_stage",
     }
 )
@@ -211,6 +217,13 @@ def _strip_accents(value: str) -> str:
     )
 
 
+def _get_field_value(normalized_row: Mapping[str, str], field: str) -> str:
+    value = normalized_row.get(MAPPING[field], "")
+    if not value.strip() and field in FIELD_FALLBACKS:
+        return normalized_row.get(FIELD_FALLBACKS[field], "")
+    return value
+
+
 def _collect_row_multi_value_issues(
     normalized_row: Mapping[str, str],
     field_names: tuple[str, ...],
@@ -223,7 +236,7 @@ def _collect_row_multi_value_issues(
     for field in field_names:
         if field not in MULTI_VALUE_FIELDS:
             continue
-        raw_val = normalized_row.get(MAPPING[field], "")
+        raw_val = _get_field_value(normalized_row, field)
         if "," in raw_val:
             flagged_fields.add(field)
             issues.append(
@@ -296,7 +309,9 @@ def find_missing_fields(
     missing = [
         source_col
         for field, source_col in MAPPING.items()
-        if field in active_fields and source_col not in present
+        if field in active_fields
+        and source_col not in present
+        and FIELD_FALLBACKS.get(field) not in present
     ]
     length_unit_cols = {
         unit_col
@@ -384,7 +399,9 @@ def generate_sheet(
     for raw_row in rows:
         normalized_row = _normalize_row(raw_row)
         output_row = {
-            field: (normalized_row.get(MAPPING[field], "") if field in MAPPING else "")
+            field: (
+                _get_field_value(normalized_row, field) if field in MAPPING else ""
+            )
             for field in field_names
         }
         output_row["length_units"] = next(
@@ -395,9 +412,6 @@ def generate_sheet(
             ),
             "",
         )
-
-        if not output_row["scientific_name"].strip():
-            output_row["scientific_name"] = normalized_row.get("SPECIES", "")
 
         output_rows.append(output_row)
 

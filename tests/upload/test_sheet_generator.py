@@ -65,9 +65,15 @@ def test_find_missing_fields_scopes_bat_columns_and_normalizes_headers():
     )
     assert "GUID" not in no_units_missing
     assert "SUBSPECIES" in no_units_missing
-    assert "SEX_VALUE" in no_units_missing
+    assert "SEX" in no_units_missing
     assert "CROWNRUMPLENGTH_VALUE" in no_units_missing
     assert "length units (*_UNITS)" in no_units_missing
+
+    fallback_cols = [
+        "SPECIES" if c == "SUBSPECIES" else ("SEX_VALUE" if c == "SEX" else c)
+        for c in base_cols
+    ]
+    assert sheet_generator.find_missing_fields(fallback_cols, is_bat=False) == []
 
 
 def test_normalize_sheet_name_preserves_dots_before_extension():
@@ -91,7 +97,7 @@ def test_species_fallback_partition_and_sorting():
             "STATE_PROV": "California",
             "COUNTY": "Alameda County",
             "SPEC_LOCALITY": "Berkeley",
-            "SEX_VALUE": "female",
+            "SEX": "female",
             "CROWNRUMPLENGTH_VALUE": "12",
         },
         {
@@ -172,6 +178,7 @@ def test_length_units_fallback_and_multi_value_multi_unit_flagging():
             "PARTS": "skin, study; skull",
             "REPRODUCTIVEDATA_VALUE": "emb 1R, 2L",
             "COLLECTORS": "Doe, Jane",
+            "SEX_VALUE": "female, unknown",
         },
         # Multi-value attribute & weight units
         {
@@ -377,7 +384,7 @@ def test_sheet_generator_page_apptest_flows():
 
     # 3. Checkbox & radio state reset across file uploads; keep_default_na=False & 0-row guard
     csv_a = (
-        "GUID,SUBSPECIES,COUNTRY,STATE_PROV,COUNTY,SPEC_LOCALITY,SEX_VALUE,REPRODUCTIVEDATA_VALUE\n"
+        "GUID,SUBSPECIES,COUNTRY,STATE_PROV,COUNTY,SPEC_LOCALITY,SEX,REPRODUCTIVEDATA_VALUE\n"
         "MVZ:Mamm:1,Myotis lucifugus,United States,California,Alameda,Berkeley,male,NA\n"
         "MVZ:Mamm:2,Myotis oxyotus,Peru,Cusco,,Paucartambo,female,\n"
     ).encode("utf-8-sig")
